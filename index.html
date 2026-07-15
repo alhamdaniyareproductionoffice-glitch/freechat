@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>freechat - منصة التواصل الاجتماعي الخاصة</title>
+    
+    <!-- وسم الـ Manifest لتحويل الموقع إلى تطبيق -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- دعم الألوان وشريط الحالات في الهواتف الذكية -->
+    <meta name="theme-color" content="#10b981">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="freechat">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2099/2099122.png">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="style.css">
+
+    <!-- كود تسجيل الـ Service Worker لتشغيل التطبيق بالخلفية -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('تم تسجيل الـ Service Worker بنجاح!', reg))
+                    .catch(err => console.log('فشل تسجيل الـ Service Worker:', err));
+            });
+        }
+    </script>
+</head>
+<body class="bg-gray-50 font-sans text-gray-800">
+
+    <!-- شاشة تسجيل الدخول وإنشاء الحساب -->
+    <div id="authModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+        <div class="bg-white p-8 rounded-2xl max-w-md w-full mx-4 shadow-2xl border border-gray-150">
+            <h2 class="text-3xl font-black text-emerald-600 mb-2 text-center">🤝 freechat</h2>
+            <p id="authSubtitle" class="text-gray-500 text-sm text-center mb-6">سجل دخولك لتتواصل مع أصدقائك</p>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">اسم المستخدم</label>
+                    <input id="authUsername" type="text" placeholder="اكتب اسمك الكامل..." class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">كلمة المرور</label>
+                    <input id="authPassword" type="password" placeholder="••••••••" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                
+                <div id="colorSelectionSection" class="hidden">
+                    <label class="block text-xs font-bold text-gray-600 mb-2">اختر لون صورتك الرمزية</label>
+                    <div class="flex justify-between gap-2">
+                        <button onclick="selectColor('bg-emerald-600', this)" class="color-btn w-10 h-10 rounded-full bg-emerald-600 ring-4 ring-offset-2 ring-emerald-600 btn-click transition"></button>
+                        <button onclick="selectColor('bg-blue-600', this)" class="color-btn w-10 h-10 rounded-full bg-blue-600 btn-click transition"></button>
+                        <button onclick="selectColor('bg-indigo-600', this)" class="color-btn w-10 h-10 rounded-full bg-indigo-600 btn-click transition"></button>
+                        <button onclick="selectColor('bg-rose-600', this)" class="color-btn w-10 h-10 rounded-full bg-rose-600 btn-click transition"></button>
+                        <button onclick="selectColor('bg-amber-500', this)" class="color-btn w-10 h-10 rounded-full bg-amber-500 btn-click transition"></button>
+                    </div>
+                </div>
+
+                <button id="btnPrimaryAuth" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm btn-click transition mt-2">تسجيل الدخول</button>
+                
+                <div class="text-center mt-4">
+                    <button id="btnToggleAuthMode" class="text-xs text-emerald-600 hover:underline font-bold btn-click">ليس لديك حساب؟ إنشاء حساب جديد</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- التطبيق الفعلي بعد تسجيل الدخول -->
+    <div id="mainApp" class="hidden min-h-screen flex flex-col">
+        
+        <!-- شريط التنقل العلوي -->
+        <nav class="bg-white text-gray-800 py-3 sticky top-0 z-40 border-b border-gray-200 shadow-sm">
+            <div class="max-w-6xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex items-center space-x-4 space-x-reverse w-full md:w-auto justify-between md:justify-start">
+                    <span class="text-2xl font-black tracking-tight text-emerald-600 flex items-center gap-1 cursor-pointer hover:scale-105 active:scale-95 transition-transform" onclick="switchTab('feed')">
+                        <span>🤝</span> freechat
+                    </span>
+                    <div class="flex items-center space-x-2 space-x-reverse md:hidden">
+                        <div id="navAvatarMobile" class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-md overflow-hidden bg-emerald-600">U</div>
+                    </div>
+                </div>
+
+                <!-- شريط البحث والفلترة -->
+                <div class="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl p-1.5 w-full md:w-80">
+                    <input id="postSearchText" type="text" oninput="handleSearchEvent()" placeholder="🔍 ابحث بكلمات المنشور..." class="bg-transparent border-none text-xs w-full focus:outline-none px-2 text-gray-700">
+                    <select id="postSearchDate" onchange="handleSearchEvent()" class="bg-white border border-gray-200 rounded-lg py-1 px-1.5 text-[10px] focus:outline-none focus:ring-1 focus:ring-emerald-500 text-gray-500 font-bold cursor-pointer">
+                        <option value="all">كل الأوقات</option>
+                        <option value="week">قبل أسبوع</option>
+                        <option value="month">قبل شهر</option>
+                        <option value="year">قبل سنة</option>
+                    </select>
+                </div>
+
+                <!-- التبويبات العلوية -->
+                <div class="flex items-center justify-center gap-2 bg-gray-100 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+                    <button onclick="switchTab('feed')" id="tab-feed" class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all bg-white text-emerald-600 shadow-sm whitespace-nowrap btn-click">
+                        🏠 الرئيسية
+                    </button>
+                    <button onclick="switchTab('friends')" id="tab-friends" class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-gray-600 hover:bg-white/50 transition-all whitespace-nowrap btn-click">
+                        👥 الأصدقاء
+                    </button>
+                    <button onclick="switchTab('bookmarks')" id="tab-bookmarks" class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-gray-600 hover:bg-white/50 transition-all whitespace-nowrap btn-click">
+                        🔖 المحفوظات
+                    </button>
+                    <button onclick="switchTab('profile')" id="tab-profile" class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-gray-600 hover:bg-white/50 transition-all whitespace-nowrap btn-click">
+                        👤 الملف الشخصي
+                    </button>
+                </div>
+
+                <div class="hidden md:flex items-center space-x-3 space-x-reverse">
+                    <div id="navAvatar" class="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-md overflow-hidden bg-emerald-600">U</div>
+                    <span id="userNameDisplay" class="font-bold text-sm text-gray-700">مستخدم</span>
+                    <button id="btnLogout" class="text-xs text-red-500 hover:text-red-700 font-semibold pr-2 border-r border-gray-200 btn-click">خروج</button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- الجسم الرئيسي -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl mx-auto mt-6 px-4 pb-12 w-full flex-grow">
+            
+            <div class="lg:col-span-2 space-y-6">
+                
+                <!-- تبويب 1: الرئيسية -->
+                <div id="section-feed" class="space-y-6">
+                    
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                        <div class="flex space-x-3 space-x-reverse mb-4">
+                            <div id="publisherAvatar" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white shadow-sm overflow-hidden bg-emerald-600">U</div>
+                            <textarea id="postInput" placeholder="ماذا يدور في ذهنك اليوم؟ انشر فكرة، صورة، أو فيديو للعامة..." rows="2" class="w-full bg-gray-50 rounded-2xl p-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none border border-gray-100"></textarea>
+                        </div>
+                        
+                        <div id="attachmentPreviewContainer" class="hidden mb-4 relative rounded-xl overflow-hidden border border-gray-100 max-h-60 bg-gray-50 flex justify-center items-center">
+                            <button onclick="clearAttachment()" class="absolute top-2 right-2 bg-black/60 text-white w-7 h-7 rounded-full flex items-center justify-center text-xs hover:bg-black font-bold z-10 btn-click">✕</button>
+                            <img id="imagePreview" class="hidden max-h-60 object-contain" src="">
+                            <video id="videoPreview" class="hidden max-h-60" controls src=""></video>
+                        </div>
+
+                        <hr class="my-3 border-gray-100">
+                        <div class="flex justify-between items-center">
+                            <div class="flex gap-2">
+                                <label class="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl cursor-pointer text-xs font-bold btn-click transition">
+                                    <span>🖼️</span> صورة
+                                    <input type="file" id="imageInput" accept="image/*" class="hidden" onchange="previewFile('image')">
+                                </label>
+                                <label class="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl cursor-pointer text-xs font-bold btn-click transition">
+                                    <span>🎥</span> فيديو
+                                    <input type="file" id="videoInput" accept="video/*" class="hidden" onchange="previewFile('video')">
+                                </label>
+                            </div>
+                            <button id="btnPublish" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2 rounded-xl text-xs btn-click transition shadow-md">مشاركة</button>
+                        </div>
+                    </div>
+                    <div id="feedContainer" class="space-y-4"></div>
+                </div>
+
+                <!-- تبويب 2: الأصدقاء -->
+                <div id="section-friends" class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 hidden space-y-6">
+                    <h3 class="font-black text-lg text-gray-800 flex items-center gap-2">👥 إدارة الأصدقاء واستكشاف الأعضاء</h3>
+                    
+                    <div class="bg-gray-50 p-4 rounded-xl border border-gray-150 space-y-3">
+                        <span class="text-xs font-black text-gray-600 block">🔍 محرك البحث الذكي للأعضاء</span>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <input id="friendSearchName" type="text" oninput="renderFriendsList()" placeholder="البحث باسم الصديق..." class="bg-white border border-gray-200 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <input id="friendSearchAge" type="number" oninput="renderFriendsList()" placeholder="تصفية حسب العمر..." class="bg-white border border-gray-200 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <input id="friendSearchLocation" type="text" oninput="renderFriendsList()" placeholder="تصفية حسب منطقة السكن..." class="bg-white border border-gray-200 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                    </div>
+
+                    <div id="friendsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- تبويب 3: المحفوظات -->
+                <div id="section-bookmarks" class="space-y-4 hidden">
+                    <div class="bg-white p-5 rounded-2xl border border-gray-200">
+                        <h3 class="font-black text-lg text-gray-800 flex items-center gap-2">🔖 منشوراتك المحفوظة</h3>
+                    </div>
+                    <div id="bookmarksContainer" class="space-y-4"></div>
+                </div>
+
+                <!-- تبويب 4: الملف الشخصي -->
+                <div id="section-profile" class="space-y-6 hidden">
+                    <div id="profileViewCard" class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div class="h-28 bg-gradient-to-r from-emerald-500 to-teal-600 relative"></div>
+                        <div class="px-6 pb-6 relative -mt-10">
+                            <div class="flex flex-col md:flex-row items-center md:items-end justify-between gap-4 mb-6">
+                                <div class="flex flex-col md:flex-row items-center gap-4 text-center md:text-right">
+                                    <div id="profileAvatar" class="w-24 h-24 rounded-full flex items-center justify-center text-white text-4xl font-bold shadow-xl border-4 border-white overflow-hidden bg-emerald-600">U</div>
+                                    <div class="mb-2 md:mb-0">
+                                        <h3 id="profileName" class="text-2xl font-black text-gray-800">الاسم</h3>
+                                        <span class="text-xs text-gray-400 font-medium">عضو نشط في freechat</span>
+                                    </div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button onclick="toggleEditProfile(true)" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2 rounded-xl font-bold btn-click transition text-xs flex items-center gap-1 border border-emerald-200 shadow-sm">
+                                        ✍️ تعديل الملف الشخصي
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="bg-gray-50 border border-gray-100 p-4 rounded-xl mb-6">
+                                <span class="text-xs font-black text-emerald-600 block mb-1">📝 السيرة الذاتية</span>
+                                <p id="profileBioDisplay" class="text-gray-600 text-sm italic leading-relaxed">لا توجد سيرة ذاتية مكتوبة حالياً.</p>
+                            </div>
+                            
+                            <h4 class="text-xs font-bold text-gray-400 mb-3 tracking-wide uppercase">📋 معلوماتي الحيوية</h4>
+                            <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                                <div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex flex-col">
+                                    <span class="text-[11px] text-gray-400 font-bold mb-1">🎂 العمر</span>
+                                    <span id="profileAgeDisplay" class="font-extrabold text-sm text-gray-800">غير محدد</span>
+                                </div>
+                                <div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex flex-col">
+                                    <span class="text-[11px] text-gray-400 font-bold mb-1">💼 العمل</span>
+                                    <span id="profileJobDisplay" class="font-extrabold text-sm text-gray-800 truncate">غير محدد</span>
+                                </div>
+                                <div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex flex-col">
+                                    <span class="text-[11px] text-gray-400 font-bold mb-1">💍 الحالة</span>
+                                    <span id="profileStatusDisplay" class="font-extrabold text-sm text-gray-800">غير محدد</span>
+                                </div>
+                                <div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex flex-col">
+                                    <span class="text-[11px] text-gray-400 font-bold mb-1">🧬 الجنس</span>
+                                    <span id="profileGenderDisplay" class="font-extrabold text-sm text-gray-800">غير محدد</span>
+                                </div>
+                                <div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex flex-col col-span-2 md:col-span-1">
+                                    <span class="text-[11px] text-gray-400 font-bold mb-1">📍 السكن</span>
+                                    <span id="profileLocationDisplay" class="font-extrabold text-xs text-gray-800 truncate">غير محدد</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- نموذج تعديل الملف الشخصي -->
+                    <div id="profileEditForm" class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 hidden">
+                        <h3 class="font-black text-lg text-gray-800 mb-4 pb-2 border-b border-gray-100">✍️ تعديل بياناتك والملف الشخصي</h3>
+                        <div class="space-y-4">
+                            <div class="bg-gray-50 p-4 rounded-xl border border-gray-150">
+                                <label class="block text-xs font-bold text-gray-600 mb-2">🖼️ تحديد صورة ملف شخصي مخصصة</label>
+                                <div class="flex items-center gap-4">
+                                    <div id="editAvatarPreview" class="w-16 h-16 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white text-xl overflow-hidden shadow-md">U</div>
+                                    <div class="flex flex-col gap-1.5">
+                                        <label class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg cursor-pointer transition text-center btn-click">
+                                            اختر صورة من جهازك
+                                            <input type="file" id="customAvatarInput" accept="image/*" class="hidden" onchange="handleCustomAvatarUpload()">
+                                        </label>
+                                        <button onclick="removeCustomAvatar()" class="text-[10px] text-red-500 hover:underline font-semibold text-right btn-click">إزالة الصورة الشخصية</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 mb-1">السيرة الذاتية (Bio)</label>
+                                <textarea id="editBio" placeholder="اكتب نبذة قصيرة عن نفسك..." rows="2" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-600 mb-1">العمر</label>
+                                    <input id="editAge" type="number" min="1" placeholder="مثال: 25" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-600 mb-1">العمل / المهنة</label>
+                                    <input id="editJob" type="text" placeholder="مثال: مهندس برمجيات" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-600 mb-1">الحالة الزوجية</label>
+                                    <select id="editStatus" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="">اختر الحالة...</option>
+                                        <option value="أعزب">أعزب</option>
+                                        <option value="متزوج">متزوج</option>
+                                        <option value="غير ذلك">غير ذلك</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-600 mb-1">الجنس</label>
+                                    <select id="editGender" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="">اختر...</option>
+                                        <option value="ذكر">ذكر</option>
+                                        <option value="أنثى">أنثى</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-600 mb-1">مكان السكن</label>
+                                    <input id="editLocation" type="text" placeholder="مثال: بغداد، العراق" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                            </div>
+
+                            <div class="flex gap-3 pt-2">
+                                <button onclick="saveProfileChanges()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold btn-click transition text-xs shadow-md">حفظ التغييرات ✅</button>
+                                <button onclick="toggleEditProfile(false)" class="px-5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl font-bold btn-click transition text-xs">إلغاء</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- نشر منشور من الملف الشخصي -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                        <h4 class="font-black text-sm text-gray-800 mb-3 flex items-center gap-1.5">
+                            <span>📝</span> إنشاء منشور من ملفك الشخصي
+                        </h4>
+                        <div class="flex space-x-3 space-x-reverse mb-4">
+                            <div id="profilePublisherAvatar" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white shadow-sm overflow-hidden bg-emerald-600">U</div>
+                            <textarea id="profilePostInput" placeholder="اكتب شيئاً خاصاً بملفك الشخصي هنا مع تحديد الخصوصية..." rows="2" class="w-full bg-gray-50 rounded-2xl p-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none border border-gray-100"></textarea>
+                        </div>
+                        
+                        <div id="profileAttachmentPreviewContainer" class="hidden mb-4 relative rounded-xl overflow-hidden border border-gray-100 max-h-60 bg-gray-50 flex justify-center items-center">
+                            <button onclick="clearProfileAttachment()" class="absolute top-2 right-2 bg-black/60 text-white w-7 h-7 rounded-full flex items-center justify-center text-xs hover:bg-black font-bold z-10 btn-click">✕</button>
+                            <img id="profileImagePreview" class="hidden max-h-60 object-contain" src="">
+                            <video id="profileVideoPreview" class="hidden max-h-60" controls src=""></video>
+                        </div>
+
+                        <hr class="my-3 border-gray-100">
+                        <div class="flex flex-col sm:flex-row justify-between items-center gap-3">
+                            <div class="flex gap-2 w-full sm:w-auto">
+                                <label class="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl cursor-pointer text-xs font-bold btn-click transition flex-1 sm:flex-none">
+                                    <span>🖼️</span> صورة
+                                    <input type="file" id="profileImageInput" accept="image/*" class="hidden" onchange="previewProfileFile('image')">
+                                </label>
+                                <label class="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl cursor-pointer text-xs font-bold btn-click transition flex-1 sm:flex-none">
+                                    <span>🎥</span> فيديو
+                                    <input type="file" id="profileVideoInput" accept="video/*" class="hidden" onchange="previewProfileFile('video')">
+                                </label>
+                            </div>
+                            
+                            <div class="flex items-center gap-2 w-full sm:w-auto">
+                                <select id="profilePostPrivacy" class="bg-gray-100 text-gray-700 font-bold px-3 py-2 rounded-xl text-xs focus:outline-none border border-gray-200">
+                                    <option value="public">🌍 نشر للعامة</option>
+                                    <option value="friends">👥 للأصدقاء فقط</option>
+                                    <option value="private">🔒 خاص بملفي الشخصي</option>
+                                </select>
+                                <button id="btnPublishPrivate" onclick="publishPrivatePost()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2 rounded-xl text-xs btn-click transition shadow-md flex-grow sm:flex-none">نشر</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h4 class="font-black text-sm text-gray-800 flex items-center gap-1.5 px-1">
+                            <span>📚</span> منشوراتي ومحفوظاتي في الملف الشخصي
+                        </h4>
+                        <div id="myPrivatePostsContainer" class="space-y-4"></div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- الجزء الأيسر: شات مخصص وصندوق إيموجي متحرك -->
+            <div id="chatSidebarContainer" class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 h-[520px] flex flex-col justify-between sticky top-24 hidden">
+                <div class="relative flex-grow flex flex-col min-h-0">
+                    <div class="flex items-center justify-between border-b border-gray-100 pb-3 mb-3">
+                        <div class="flex flex-col">
+                            <h3 id="chatTitle" class="font-black text-sm text-gray-800">💬 دردشة خاصة</h3>
+                            <span class="text-[10px] text-gray-400">محادثة آمنة وخاصة بينكما</span>
+                        </div>
+                        <button onclick="closeChatSidebar()" class="text-gray-400 hover:text-red-500 text-xs font-bold btn-click">إغلاق ×</button>
+                    </div>
+                    <div id="chatBox" class="space-y-3 flex-grow overflow-y-auto pr-1 text-xs mb-2"></div>
+                    
+                    <div id="chatEmojiPicker" class="hidden absolute bottom-12 right-2 bg-white border border-gray-200 p-2.5 rounded-xl shadow-lg grid grid-cols-6 gap-2 z-50 emoji-pop">
+                        <button onclick="insertChatEmoji('🔥')" class="text-lg hover:scale-125 active:scale-95 transition">🔥</button>
+                        <button onclick="insertChatEmoji('😂')" class="text-lg hover:scale-125 active:scale-95 transition">😂</button>
+                        <button onclick="insertChatEmoji('😍')" class="text-lg hover:scale-125 active:scale-95 transition">😍</button>
+                        <button onclick="insertChatEmoji('🎉')" class="text-lg hover:scale-125 active:scale-95 transition">🎉</button>
+                        <button onclick="insertChatEmoji('👏')" class="text-lg hover:scale-125 active:scale-95 transition">👏</button>
+                        <button onclick="insertChatEmoji('❤️')" class="text-lg hover:scale-125 active:scale-95 transition">❤️</button>
+                        <button onclick="insertChatEmoji('🚀')" class="text-lg hover:scale-125 active:scale-95 transition">🚀</button>
+                        <button onclick="insertChatEmoji('✨')" class="text-lg hover:scale-125 active:scale-95 transition">✨</button>
+                        <button onclick="insertChatEmoji('👍')" class="text-lg hover:scale-125 active:scale-95 transition">👍</button>
+                        <button onclick="insertChatEmoji('😎')" class="text-lg hover:scale-125 active:scale-95 transition">😎</button>
+                        <button onclick="insertChatEmoji('🥺')" class="text-lg hover:scale-125 active:scale-95 transition">🥺</button>
+                        <button onclick="insertChatEmoji('💡')" class="text-lg hover:scale-125 active:scale-95 transition">💡</button>
+                    </div>
+                </div>
+                <div class="flex mt-3 border-t border-gray-100 pt-3 relative">
+                    <button onclick="toggleChatEmojiPicker()" class="bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 rounded-r-xl border border-l-0 border-gray-200 text-sm btn-click">😊</button>
+                    <input id="chatInput" type="text" placeholder="اكتب رسالة خاصة..." class="w-full bg-gray-50 p-2.5 text-xs focus:outline-none border border-gray-200">
+                    <button id="btnSendChat" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 rounded-l-xl text-xs font-bold btn-click transition">إرسال</button>
+                </div>
+            </div>
+            
+            <div id="chatPlaceholder" class="bg-white p-6 rounded-2xl border border-gray-200 h-[520px] flex flex-col items-center justify-center text-center sticky top-24">
+                <span class="text-4xl mb-2 animate-bounce">💬</span>
+                <h4 class="font-bold text-sm text-gray-700">المحادثات الخاصة</h4>
+                <p class="text-xs text-gray-400 mt-1 max-w-[200px]">انتقل إلى تبويب "الأصدقاء" وافتتح محادثة مع صديقك المضاف للمشاركة والمرح.</p>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
